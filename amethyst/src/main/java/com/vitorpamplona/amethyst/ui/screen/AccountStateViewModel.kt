@@ -76,6 +76,9 @@ import java.util.regex.Pattern
 
 val EMAIL_PATTERN: Pattern = Pattern.compile(".+@.+\\.[a-z]+")
 
+// Curated account pubkey for guest TV mode
+const val TV_GUEST_ACCOUNT_PUBKEY = "f67a7093fdd829fae5796250cf0932482b1d7f40900110d0d932b5a7fb37755d"
+
 @Stable
 class AccountStateViewModel : ViewModel() {
     private val _accountContent = MutableStateFlow<AccountState>(AccountState.Loading)
@@ -88,6 +91,22 @@ class AccountStateViewModel : ViewModel() {
                 loginWithDefaultAccount()
             }
         }
+    }
+
+    fun loginWithGuestAccount() {
+        // For TV: loads a curated read-only account for browsing without login
+        viewModelScope.launch(Dispatchers.IO) {
+            val accountSettings = createGuestAccount()
+            startUI(accountSettings)
+        }
+    }
+
+    private fun createGuestAccount(): AccountSettings {
+        // Create a read-only account with just the public key (no private key)
+        return AccountSettings(
+            keyPair = KeyPair(pubKey = Hex.decode(TV_GUEST_ACCOUNT_PUBKEY)),
+            transientAccount = true, // Don't save this account
+        )
     }
 
     private suspend fun loginWithDefaultAccount(route: Route? = null) {

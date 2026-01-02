@@ -40,6 +40,8 @@ import com.vitorpamplona.amethyst.ui.navigation.routes.routeFor
 import com.vitorpamplona.amethyst.ui.screen.AccountScreen
 import com.vitorpamplona.amethyst.ui.screen.AccountStateViewModel
 import com.vitorpamplona.amethyst.ui.theme.AmethystTheme
+import com.vitorpamplona.amethyst.ui.tv.TvHomeScreen
+import com.vitorpamplona.amethyst.ui.tv.TvUtils
 import com.vitorpamplona.quartz.nip01Core.core.AddressableEvent
 import com.vitorpamplona.quartz.nip19Bech32.Nip19Parser
 import com.vitorpamplona.quartz.nip19Bech32.entities.NAddress
@@ -69,12 +71,24 @@ class MainActivity : AppCompatActivity() {
             StringResSetup()
             AmethystTheme {
                 val accountStateViewModel: AccountStateViewModel = viewModel()
+                val isTV = TvUtils.isRunningOnTv(this)
 
                 LaunchedEffect(key1 = Unit) {
-                    accountStateViewModel.loginWithDefaultAccountIfLoggedOff()
+                    if (isTV) {
+                        // TV starts with guest account for browsing curated streams
+                        accountStateViewModel.loginWithGuestAccount()
+                    } else {
+                        // Mobile uses normal login flow
+                        accountStateViewModel.loginWithDefaultAccountIfLoggedOff()
+                    }
                 }
 
-                AccountScreen(accountStateViewModel)
+                // Route to TV UI if running on TV, otherwise use mobile UI
+                if (isTV) {
+                    TvHomeScreen(accountStateViewModel)
+                } else {
+                    AccountScreen(accountStateViewModel)
+                }
             }
         }
     }
