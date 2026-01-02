@@ -254,6 +254,9 @@ dependencies {
     implementation libs.androidx.material3
     implementation libs.androidx.material.icons
 
+    // AndroidTV Support (Leanback for TV compatibility)
+    implementation libs.androidx.leanback
+
     // Adaptive Layout / Two Pane
     implementation libs.androidx.material3.windowSize
     implementation libs.accompanist.adaptive
