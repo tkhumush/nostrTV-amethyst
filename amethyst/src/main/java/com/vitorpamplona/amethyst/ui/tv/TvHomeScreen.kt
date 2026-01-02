@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.vitorpamplona.amethyst.Amethyst
 import com.vitorpamplona.amethyst.model.Account
 import com.vitorpamplona.amethyst.ui.screen.AccountState
 import com.vitorpamplona.amethyst.ui.screen.AccountStateViewModel
@@ -77,6 +79,10 @@ fun TvHomeScreen(
     accountStateViewModel: AccountStateViewModel,
     modifier: Modifier = Modifier,
 ) {
+    // Keep relay services active
+    ManageRelayServices()
+    ManageWebOkHttp()
+
     val accountState by accountStateViewModel.accountContent.collectAsState()
 
     when (val state = accountState) {
@@ -97,6 +103,20 @@ fun TvHomeScreen(
             TvLoadingScreen(modifier = modifier)
         }
     }
+}
+
+@Composable
+fun ManageRelayServices() {
+    val relayServices by Amethyst.instance.relayProxyClientConnector.relayServices
+        .collectAsStateWithLifecycle()
+}
+
+@Composable
+fun ManageWebOkHttp() {
+    val torWebServices by Amethyst.instance.okHttpClients.defaultHttpClient
+        .collectAsStateWithLifecycle()
+    val openWebServices by Amethyst.instance.okHttpClients.defaultHttpClientWithoutProxy
+        .collectAsStateWithLifecycle()
 }
 
 enum class TvTab {
