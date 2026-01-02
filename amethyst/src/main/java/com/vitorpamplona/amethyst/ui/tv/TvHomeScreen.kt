@@ -21,7 +21,10 @@
 package com.vitorpamplona.amethyst.ui.tv
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +38,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +53,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.vitorpamplona.amethyst.model.Account
@@ -103,6 +109,12 @@ fun TvBrowseScreen(
     var selectedTab by remember { mutableStateOf(TvTab.BROWSE) }
     var showLoginDialog by remember { mutableStateOf(false) }
     val isGuestAccount = account.signer.pubKey == TV_GUEST_ACCOUNT_PUBKEY
+    val browseFocusRequester = remember { FocusRequester() }
+
+    // Request focus on Browse tab when screen loads
+    LaunchedEffect(Unit) {
+        browseFocusRequester.requestFocus()
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -135,6 +147,7 @@ fun TvBrowseScreen(
                         text = "Browse",
                         selected = selectedTab == TvTab.BROWSE,
                         onClick = { selectedTab = TvTab.BROWSE },
+                        focusRequester = browseFocusRequester,
                     )
                     TabButton(
                         text = "Following",
@@ -173,18 +186,49 @@ fun TabButton(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
 ) {
-    val backgroundColor =
-        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-    val textColor =
-        if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
 
-    Button(
-        onClick = onClick,
+    val backgroundColor =
+        if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else if (isFocused) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surface
+        }
+
+    val textColor =
+        if (selected) {
+            MaterialTheme.colorScheme.onPrimary
+        } else if (isFocused) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+
+    val borderColor =
+        if (isFocused) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            Color.Transparent
+        }
+
+    Box(
         modifier =
             modifier
                 .padding(horizontal = 8.dp)
-                .focusable(),
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                ).background(backgroundColor, shape = MaterialTheme.shapes.medium)
+                .border(4.dp, borderColor, shape = MaterialTheme.shapes.medium)
+                .padding(horizontal = 32.dp, vertical = 16.dp),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = text,
@@ -246,6 +290,36 @@ fun FollowingLoginPrompt(
     onLoginClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val loginFocusRequester = remember { FocusRequester() }
+
+    // Request focus on login button when shown
+    LaunchedEffect(Unit) {
+        loginFocusRequester.requestFocus()
+    }
+
+    val backgroundColor =
+        if (isFocused) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        }
+
+    val textColor =
+        if (isFocused) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        }
+
+    val borderColor =
+        if (isFocused) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            Color.Transparent
+        }
+
     Column(
         modifier = modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -257,13 +331,23 @@ fun FollowingLoginPrompt(
             fontSize = 36.sp,
             modifier = Modifier.padding(bottom = 32.dp),
         )
-        Button(
-            onClick = onLoginClick,
-            modifier = Modifier.focusable(),
+        Box(
+            modifier =
+                Modifier
+                    .focusRequester(loginFocusRequester)
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = onLoginClick,
+                    ).background(backgroundColor, shape = MaterialTheme.shapes.medium)
+                    .border(4.dp, borderColor, shape = MaterialTheme.shapes.medium)
+                    .padding(horizontal = 48.dp, vertical = 24.dp),
+            contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = "Login",
-                fontSize = 24.sp,
+                fontSize = 28.sp,
+                color = textColor,
             )
         }
     }
@@ -303,13 +387,37 @@ fun StreamCard(
     streamTitle: String,
     streamAuthor: String,
     modifier: Modifier = Modifier,
+    onClick: () -> Unit = {},
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+
+    val borderColor =
+        if (isFocused) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            Color.Transparent
+        }
+
+    val elevation =
+        if (isFocused) {
+            CardDefaults.cardElevation(defaultElevation = 8.dp)
+        } else {
+            CardDefaults.cardElevation(defaultElevation = 4.dp)
+        }
+
     Card(
         modifier =
             modifier
                 .width(320.dp)
-                .height(180.dp),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+                .height(180.dp)
+                .border(4.dp, borderColor, shape = MaterialTheme.shapes.medium)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                ),
+        elevation = elevation,
     ) {
         Column(
             modifier =
@@ -359,6 +467,36 @@ fun TvLoginPrompt(
     accountStateViewModel: AccountStateViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val guestFocusRequester = remember { FocusRequester() }
+
+    // Request focus on guest button when shown
+    LaunchedEffect(Unit) {
+        guestFocusRequester.requestFocus()
+    }
+
+    val backgroundColor =
+        if (isFocused) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        }
+
+    val textColor =
+        if (isFocused) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        }
+
+    val borderColor =
+        if (isFocused) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            Color.Transparent
+        }
+
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
@@ -381,15 +519,25 @@ fun TvLoginPrompt(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 32.dp),
             )
-            Button(
-                onClick = {
-                    accountStateViewModel.loginWithGuestAccount()
-                },
-                modifier = Modifier.focusable(),
+            Box(
+                modifier =
+                    Modifier
+                        .focusRequester(guestFocusRequester)
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            onClick = {
+                                accountStateViewModel.loginWithGuestAccount()
+                            },
+                        ).background(backgroundColor, shape = MaterialTheme.shapes.medium)
+                        .border(4.dp, borderColor, shape = MaterialTheme.shapes.medium)
+                        .padding(horizontal = 48.dp, vertical = 24.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text(
                     text = "Continue as Guest",
-                    fontSize = 24.sp,
+                    fontSize = 28.sp,
+                    color = textColor,
                 )
             }
         }
