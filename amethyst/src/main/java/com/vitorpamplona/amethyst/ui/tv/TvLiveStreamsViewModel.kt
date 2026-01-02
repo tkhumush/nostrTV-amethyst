@@ -23,9 +23,12 @@ package com.vitorpamplona.amethyst.ui.tv
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.vitorpamplona.amethyst.Amethyst
 import com.vitorpamplona.amethyst.model.Account
+import com.vitorpamplona.amethyst.model.Constants
 import com.vitorpamplona.amethyst.model.LocalCache
 import com.vitorpamplona.amethyst.model.Note
+import com.vitorpamplona.quartz.nip01Core.relay.filters.Filter
 import com.vitorpamplona.quartz.nip53LiveActivities.streaming.LiveActivitiesEvent
 import com.vitorpamplona.quartz.nip53LiveActivities.streaming.tags.StatusTag
 import kotlinx.coroutines.Dispatchers
@@ -64,7 +67,12 @@ class TvLiveStreamsViewModel(
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    private val tvSubscriptionId = "tv-live-streams-${System.currentTimeMillis()}"
+
     init {
+        // Subscribe to relay events for live streams
+        subscribeToLiveStreams()
+
         loadLiveStreams()
         // Refresh every 30 seconds
         viewModelScope.launch(Dispatchers.IO) {
@@ -77,6 +85,74 @@ class TvLiveStreamsViewModel(
                 // Handle cancellation gracefully
                 println("TvLiveStreamsViewModel refresh loop cancelled: ${e.message}")
             }
+        }
+    }
+
+    private fun subscribeToLiveStreams() {
+        try {
+            println("TvLiveStreamsViewModel: Setting up relay subscription...")
+
+            // Ensure client is connected to relays
+            if (!Amethyst.instance.client.isActive()) {
+                println("TvLiveStreamsViewModel: Client not active, connecting...")
+                Amethyst.instance.client.connect()
+            } else {
+                println("TvLiveStreamsViewModel: Client already active")
+            }
+
+            // Create filter for live stream events
+            // Kind 0: Profile metadata (to show streamer names)
+            // Kind 30311: Live Activities (the streams themselves)
+            // Kind 1311: Live chat messages
+            // Kind 9735: Zaps
+            val filter =
+                Filter(
+                    kinds =
+                        listOf(
+                            0, // Profile metadata
+                            30311, // Live Activities
+                            1311, // Live chat messages
+                            9735, // Zaps
+                        ),
+                    limit = 100,
+                )
+
+            // Default relays for TV
+            val tvRelays =
+                setOf(
+                    Constants.nos,
+                    Constants.mom,
+                    Constants.bitcoiner,
+                    Constants.damus,
+                    Constants.primal,
+                )
+
+            // Create relay-to-filter map
+            val filters = tvRelays.associateWith { listOf(filter) }
+
+            println("TvLiveStreamsViewModel: Subscribing to ${tvRelays.size} relays with filter for kinds: 0, 30311, 1311, 9735")
+
+            // Subscribe to the relays
+            Amethyst.instance.client.openReqSubscription(
+                subId = tvSubscriptionId,
+                filters = filters,
+            )
+
+            println("TvLiveStreamsViewModel: Subscription created successfully with ID: $tvSubscriptionId")
+        } catch (e: Exception) {
+            println("TvLiveStreamsViewModel: Error subscribing to relays: ${e.message}")
+            e.printStackTrace()
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        try {
+            // Close the subscription when ViewModel is cleared
+            Amethyst.instance.client.close(tvSubscriptionId)
+            println("TvLiveStreamsViewModel: Closed subscription $tvSubscriptionId")
+        } catch (e: Exception) {
+            println("TvLiveStreamsViewModel: Error closing subscription: ${e.message}")
         }
     }
 
