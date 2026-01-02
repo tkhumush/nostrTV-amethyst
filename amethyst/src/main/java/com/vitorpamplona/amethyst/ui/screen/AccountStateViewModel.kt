@@ -96,15 +96,30 @@ class AccountStateViewModel : ViewModel() {
     fun loginWithGuestAccount() {
         // For TV: loads a curated read-only account for browsing without login
         viewModelScope.launch(Dispatchers.IO) {
-            val accountSettings = createGuestAccount()
-            startUI(accountSettings)
+            try {
+                println("AccountStateViewModel: Creating guest account...")
+                val accountSettings = createGuestAccount()
+                println("AccountStateViewModel: Starting UI with guest account...")
+                startUI(accountSettings)
+                println("AccountStateViewModel: Guest account UI started successfully")
+            } catch (e: Exception) {
+                println("AccountStateViewModel: Error in loginWithGuestAccount: ${e.message}")
+                e.printStackTrace()
+                requestLoginUI()
+            }
         }
     }
 
     private fun createGuestAccount(): AccountSettings {
         // Create a read-only account with just the public key (no private key)
+        // For TV guest mode, we just need basic relay connectivity
+        println("AccountStateViewModel: Decoding guest pubkey...")
+        val pubKeyBytes = Hex.decode(TV_GUEST_ACCOUNT_PUBKEY)
+        println("AccountStateViewModel: Creating KeyPair...")
+        val keyPair = KeyPair(pubKey = pubKeyBytes)
+        println("AccountStateViewModel: Creating AccountSettings...")
         return AccountSettings(
-            keyPair = KeyPair(pubKey = Hex.decode(TV_GUEST_ACCOUNT_PUBKEY)),
+            keyPair = keyPair,
             transientAccount = true, // Don't save this account
         )
     }

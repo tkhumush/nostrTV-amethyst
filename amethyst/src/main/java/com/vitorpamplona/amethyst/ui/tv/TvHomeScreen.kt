@@ -58,10 +58,14 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.vitorpamplona.amethyst.model.Account
 import com.vitorpamplona.amethyst.ui.screen.AccountState
 import com.vitorpamplona.amethyst.ui.screen.AccountStateViewModel
 import com.vitorpamplona.amethyst.ui.screen.TV_GUEST_ACCOUNT_PUBKEY
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.toImmutableList
 
 /**
  * Main TV Home Screen - Netflix-style browse interface
@@ -108,8 +112,25 @@ fun TvBrowseScreen(
 ) {
     var selectedTab by remember { mutableStateOf(TvTab.BROWSE) }
     var showLoginDialog by remember { mutableStateOf(false) }
-    val isGuestAccount = account.signer.pubKey == TV_GUEST_ACCOUNT_PUBKEY
+
+    // Safely check if this is the guest account
+    val accountPubKey =
+        try {
+            account.signer.pubKey
+        } catch (e: Exception) {
+            println("TvBrowseScreen: Error getting pubkey: ${e.message}")
+            ""
+        }
+    val isGuestAccount = accountPubKey == TV_GUEST_ACCOUNT_PUBKEY
     val browseFocusRequester = remember { FocusRequester() }
+
+    // Create ViewModel for live streams
+    val liveStreamsViewModel: TvLiveStreamsViewModel =
+        remember(accountPubKey) {
+            TvLiveStreamsViewModel(account)
+        }
+    val liveStreams by liveStreamsViewModel.liveStreams.collectAsState()
+    val isLoading by liveStreamsViewModel.isLoading.collectAsState()
 
     // Request focus on Browse tab when screen loads
     LaunchedEffect(Unit) {
@@ -162,7 +183,10 @@ fun TvBrowseScreen(
             // Content based on selected tab
             when (selectedTab) {
                 TvTab.BROWSE -> {
-                    BrowseContent(account)
+                    BrowseContent(
+                        liveStreams = liveStreams.toImmutableList(),
+                        isLoading = isLoading,
+                    )
                 }
                 TvTab.FOLLOWING -> {
                     if (isGuestAccount) {
@@ -172,7 +196,10 @@ fun TvBrowseScreen(
                             },
                         )
                     } else {
-                        FollowingContent(account)
+                        FollowingContent(
+                            liveStreams = liveStreams.toImmutableList(),
+                            isLoading = isLoading,
+                        )
                     }
                 }
             }
@@ -240,7 +267,8 @@ fun TabButton(
 
 @Composable
 fun BrowseContent(
-    account: Account,
+    liveStreams: ImmutableList<TvLiveStream>,
+    isLoading: Boolean,
     modifier: Modifier = Modifier,
 ) {
     // Stream Categories for curated content
@@ -248,29 +276,43 @@ fun BrowseContent(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(40.dp),
     ) {
-        // Live Now Row
-        StreamRow(
-            title = "Live Now",
-            account = account,
-        )
+        if (isLoading && liveStreams.isEmpty()) {
+            // Show loading state
+            Text(
+                text = "Loading streams...",
+                style = MaterialTheme.typography.headlineMedium,
+                fontSize = 28.sp,
+            )
+        } else if (liveStreams.isEmpty()) {
+            // No streams available
+            Text(
+                text = "No live streams available",
+                style = MaterialTheme.typography.headlineMedium,
+                fontSize = 28.sp,
+            )
+        } else {
+            // Live Now Row (only live streams)
+            val liveNow = liveStreams.filter { it.isLive }
+            if (liveNow.isNotEmpty()) {
+                StreamRow(
+                    title = "Live Now",
+                    streams = liveNow.toImmutableList(),
+                )
+            }
 
-        // Popular Row
-        StreamRow(
-            title = "Popular",
-            account = account,
-        )
-
-        // Recent Row
-        StreamRow(
-            title = "Recent",
-            account = account,
-        )
+            // All Streams Row
+            StreamRow(
+                title = "All Streams",
+                streams = liveStreams,
+            )
+        }
     }
 }
 
 @Composable
 fun FollowingContent(
-    account: Account,
+    liveStreams: ImmutableList<TvLiveStream>,
+    isLoading: Boolean,
     modifier: Modifier = Modifier,
 ) {
     // Stream Categories for followed streamers
@@ -278,10 +320,18 @@ fun FollowingContent(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(40.dp),
     ) {
-        StreamRow(
-            title = "Live Now - Following",
-            account = account,
-        )
+        if (isLoading && liveStreams.isEmpty()) {
+            Text(
+                text = "Loading streams...",
+                style = MaterialTheme.typography.headlineMedium,
+                fontSize = 28.sp,
+            )
+        } else {
+            StreamRow(
+                title = "Live Now - Following",
+                streams = liveStreams.filter { it.isLive }.toImmutableList(),
+            )
+        }
     }
 }
 
@@ -356,9 +406,11 @@ fun FollowingLoginPrompt(
 @Composable
 fun StreamRow(
     title: String,
-    account: Account,
+    streams: ImmutableList<TvLiveStream>,
     modifier: Modifier = Modifier,
 ) {
+    if (streams.isEmpty()) return
+
     Column(modifier = modifier) {
         Text(
             text = title,
@@ -367,15 +419,18 @@ fun StreamRow(
             modifier = Modifier.padding(bottom = 16.dp),
         )
 
-        // Placeholder for stream cards
+        // Stream cards
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = PaddingValues(horizontal = 8.dp),
         ) {
-            items(5) { index ->
+            items(streams.size) { index ->
+                val stream = streams[index]
                 StreamCard(
-                    streamTitle = "Stream $index",
-                    streamAuthor = "Streamer $index",
+                    stream = stream,
+                    onClick = {
+                        // TODO: Navigate to stream player
+                    },
                 )
             }
         }
@@ -384,8 +439,7 @@ fun StreamRow(
 
 @Composable
 fun StreamCard(
-    streamTitle: String,
-    streamAuthor: String,
+    stream: TvLiveStream,
     modifier: Modifier = Modifier,
     onClick: () -> Unit = {},
 ) {
@@ -419,44 +473,64 @@ fun StreamCard(
                 ),
         elevation = elevation,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            // Placeholder for stream thumbnail
+        Box(modifier = Modifier.fillMaxSize()) {
+            // TODO: Add thumbnail image
+            // For now show colored background
             Box(
                 modifier =
                     Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "LIVE",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.error,
-                    fontSize = 32.sp,
-                )
+                if (stream.isLive) {
+                    Text(
+                        text = "LIVE",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 32.sp,
+                    )
+                }
             }
 
-            // Stream info
-            Column {
+            // Stream info overlay at bottom
+            Column(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .background(
+                            Color.Black.copy(alpha = 0.7f),
+                        ).padding(12.dp),
+            ) {
                 Text(
-                    text = streamTitle,
+                    text = stream.title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontSize = 18.sp,
+                    fontSize = 16.sp,
                     maxLines = 1,
+                    color = Color.White,
                 )
-                Text(
-                    text = streamAuthor,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontSize = 14.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = stream.author,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    stream.viewerCount?.let {
+                        Text(
+                            text = "$it viewers",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 12.sp,
+                            color = Color.White.copy(alpha = 0.8f),
+                        )
+                    }
+                }
             }
         }
     }
@@ -561,5 +635,20 @@ fun TvLoadingScreen(modifier: Modifier = Modifier) {
                 fontSize = 48.sp,
             )
         }
+    }
+}
+
+/**
+ * ViewModelFactory for TvLiveStreamsViewModel
+ */
+class TvLiveStreamsViewModelFactory(
+    private val account: Account,
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass.isAssignableFrom(TvLiveStreamsViewModel::class.java)) {
+            return TvLiveStreamsViewModel(account) as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class")
     }
 }
