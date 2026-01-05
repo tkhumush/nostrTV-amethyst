@@ -98,6 +98,11 @@ class AccountStateViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 println("AccountStateViewModel: Creating guest account...")
+
+                // Disable Tor for TV mode
+                println("AccountStateViewModel: Disabling Tor for TV...")
+                Amethyst.instance.torPrefs.value.torType.value = com.vitorpamplona.amethyst.ui.tor.TorType.OFF
+
                 val accountSettings = createGuestAccount()
                 println("AccountStateViewModel: Starting UI with guest account...")
                 startUI(accountSettings)
